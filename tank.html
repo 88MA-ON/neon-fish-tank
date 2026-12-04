@@ -1,0 +1,1347 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>桌面鱼缸</title>
+<style>
+  *{box-sizing:border-box;margin:0;padding:0;border-radius:0}
+  html,body{width:100%;height:100%;overflow:hidden;background:transparent;font-family:"Microsoft YaHei","PingFang SC",sans-serif;user-select:none;-webkit-user-select:none}
+  /* 皮肤用变量控制：只换个外框的配色，缸里的一切都不动 */
+  body{--bar-rgb:10,18,30;--line-rgb:150,190,230;--panel-rgb:8,14,24;
+       --accent-rgb:90,160,225;--accent:#5aa0e1;--fg:#dceeff;--fg-dim:#89a9c4;--frame-a:.88}
+  body[data-skin="gold"]{--bar-rgb:250,244,231;--line-rgb:198,166,98;--panel-rgb:252,248,238;
+       --accent-rgb:196,158,72;--accent:#b98f36;--fg:#6b4a17;--fg-dim:#9c7f49}
+  body[data-skin="mono"]{--bar-rgb:16,16,16;--line-rgb:205,205,205;--panel-rgb:12,12,12;
+       --accent-rgb:180,180,180;--accent:#d8d8d8;--fg:#f2f2f2;--fg-dim:#a9a9a9}
+  body.preview{background-color:#eef2f6;
+    background-image:linear-gradient(45deg,rgba(120,140,160,.16) 25%,transparent 25%),
+      linear-gradient(-45deg,rgba(120,140,160,.16) 25%,transparent 25%),
+      linear-gradient(45deg,transparent 75%,rgba(120,140,160,.16) 75%),
+      linear-gradient(-45deg,transparent 75%,rgba(120,140,160,.16) 75%);
+    background-size:24px 24px;background-position:0 0,0 12px,12px -12px,-12px 0}
+  #shell{position:absolute;inset:0;overflow:hidden;background:transparent;
+         border:2px solid rgba(var(--line-rgb),calc(var(--frame-a)*.62))}
+  body.preview #shell{inset:auto;left:50%;top:50%;width:320px;height:270px;transform:translate(-50%,-50%);
+       box-shadow:0 14px 40px rgba(20,40,70,.25)}
+  #bar{position:absolute;top:0;left:0;right:0;height:32px;z-index:10;display:flex;align-items:center;gap:5px;padding:0 7px;
+       background:rgba(var(--bar-rgb),var(--frame-a));color:var(--fg);font-size:12px;
+       border-bottom:1px solid rgba(var(--line-rgb),calc(var(--frame-a)*.45));
+       -webkit-app-region:drag}
+  #bar .brand{font-weight:700;letter-spacing:.3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;cursor:text}
+  #bar .sub{display:none}
+  #bar .spacer{flex:1}
+  #bar button{-webkit-app-region:no-drag;font:inherit;font-size:12px;line-height:1;color:var(--fg);
+       background:rgba(var(--line-rgb),.10);border:1px solid rgba(var(--line-rgb),.45);
+       padding:5px 7px;min-width:24px;cursor:pointer}
+  #bar button:hover{background:rgba(var(--accent-rgb),.30)}
+  #bar button.on{background:rgba(var(--accent-rgb),.55);border-color:rgba(var(--line-rgb),.9);color:#fff}
+  #panel{position:absolute;top:35px;left:3px;z-index:9;width:min(258px,calc(100% - 6px));max-height:calc(100% - 40px);overflow-y:auto;
+       display:none;padding:9px 10px;background:rgba(var(--panel-rgb),.96);
+       border:1px solid rgba(var(--line-rgb),.42);color:var(--fg)}
+  #panel.open{display:block}
+  #panel .sec{padding:7px 0;border-top:1px solid rgba(var(--line-rgb),.18)}
+  #panel .sec:first-child{border-top:0;padding-top:0}
+  #panel .sec.focus{padding-left:7px;border-left:2px solid var(--accent)}
+  #panel .sec-t{font-size:11px;color:var(--accent);margin-bottom:5px;letter-spacing:.3px}
+  #panel .line{display:flex;gap:5px;align-items:center;margin-bottom:6px}
+  #panel .line:last-child{margin-bottom:0}
+  #panel select,#panel button,#panel input[type=text]{font:inherit;font-size:11px;padding:5px 6px;
+       border:1px solid rgba(var(--line-rgb),.45);background:rgba(var(--line-rgb),.10);color:var(--fg);cursor:pointer}
+  #panel select{flex:1;min-width:0}
+  #panel input[type=text]{flex:1;min-width:0;cursor:text;outline:none}
+  #panel button{flex:none}
+  #panel button:hover{background:rgba(var(--accent-rgb),.30)}
+  #panel .lb{font-size:11px;color:var(--fg-dim);white-space:nowrap}
+  #panel .val{font-size:11px;color:var(--fg-dim);width:32px;text-align:right}
+  #panel input[type=range]{flex:1;min-width:0;-webkit-appearance:none;appearance:none;height:16px;background:transparent;cursor:pointer}
+  #panel input[type=range]::-webkit-slider-runnable-track{height:3px;background:rgba(var(--line-rgb),.45)}
+  #panel input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:11px;height:11px;margin-top:-4px;
+       background:var(--accent);border:1px solid rgba(var(--line-rgb),.85)}
+  #panel .hint{font-size:10px;line-height:1.6;color:var(--fg-dim);padding-top:7px;border-top:1px solid rgba(var(--line-rgb),.18)}
+  #tank{position:absolute;top:32px;left:0;width:100%;height:calc(100% - 32px);display:block}
+  #foot{display:none}
+</style>
+</head>
+<body>
+<div id="shell">
+  <div id="bar">
+    <span class="brand" id="brand" title="点一下改名字">霓虹鱼缸</span><span class="sub">桌面版</span>
+    <span class="spacer"></span>
+    <button id="btnAddPanel" title="添加生物">＋</button>
+    <button id="btnLightPanel" title="灯光与天气">◐</button>
+    <button id="btnFull" title="全屏">⛶</button>
+    <button id="btnPin" title="置顶">顶</button>
+    <button id="btnClose" title="关闭">×</button>
+  </div>
+  <div id="panel">
+    <div class="sec" id="secAdd">
+      <div class="sec-t">添加 / 移除生物</div>
+      <div class="line">
+        <select id="selAdd">
+          <option value="ray">蝠鲼鱼 · 定稿版</option>
+          <option value="weed">绿色水草 · 一根</option>
+          <option value="coral">珊瑚红珊瑚 · 一丛</option>
+          <option value="pink">青绿小鱼 · 一条</option>
+          <option value="blue">灰紫小鱼 · 一条</option>
+          <option value="bubble">气泡 · 一颗</option>
+          <option value="pair">红蓝小鱼 · 一对</option>
+          <option value="jelly">发光水母 · 一只</option>
+          <option value="crab">小螃蟹 · 一只</option>
+        </select>
+        <button id="btnAdd">加入</button>
+      </div>
+      <div class="line">
+        <button id="btnRemove">移出一个</button>
+        <button id="btnClear">清空生物</button>
+      </div>
+      <div class="line">
+        <button id="btnPause">暂停</button>
+        <button id="btnReset">恢复初始</button>
+      </div>
+    </div>
+    <div class="sec" id="secLight">
+      <div class="sec-t">氛围灯</div>
+      <div class="line">
+        <button id="btnLight">关 · 氛围灯</button>
+        <select id="selLightColor">
+          <option value="blue">蓝色</option>
+          <option value="orange">橙色</option>
+          <option value="purple">紫色</option>
+          <option value="red">红色</option>
+        </select>
+      </div>
+    </div>
+    <div class="sec" id="secWeather">
+      <div class="sec-t">天气</div>
+      <div class="line">
+        <select id="selWeather">
+          <option value="none">晴朗 · 默认</option>
+          <option value="rain">雨天</option>
+          <option value="snow">雪天</option>
+          <option value="fog">雾天</option>
+        </select>
+      </div>
+    </div>
+    <div class="sec" id="secSkin">
+      <div class="sec-t">鱼缸外观</div>
+      <div class="line">
+        <select id="selSkin">
+          <option value="navy">深蓝 · 默认</option>
+          <option value="gold">白金</option>
+          <option value="mono">黑白</option>
+        </select>
+      </div>
+      <div class="line">
+        <span class="lb">外框透明</span>
+        <input type="range" id="rngAlpha" min="25" max="100" step="1">
+        <span class="val" id="lblAlpha">88%</span>
+      </div>
+      <div class="line">
+        <input type="text" id="inpTitle" maxlength="12" placeholder="鱼缸的名字">
+        <button id="btnFull2">全屏</button>
+      </div>
+    </div>
+    <div class="sec" id="secBg">
+      <div class="sec-t">背景图</div>
+      <div class="line">
+        <button id="btnBgPick">选择图片</button>
+        <button id="btnBgClear">清除</button>
+      </div>
+      <div class="line">
+        <span class="lb">图片透明</span>
+        <input type="range" id="rngBg" min="0" max="100" step="1">
+        <span class="val" id="lblBg">100%</span>
+      </div>
+      <input type="file" id="fileBg" accept="image/*" style="display:none">
+    </div>
+    <div class="hint">缸里那对蓝色小鱼和红色小鱼：一大一小，各自游各自的，离远了会互相找回来，看到鱼食会一起冲；发光水母是紫色外圈、粉色内芯，慢慢上浮、到水面会停一下再往下沉；小螃蟹只会在沙子上左右走，掉到沙面的鱼食它会爬过去夹着吃。「加入」按上面下拉选的那一项添生物，红蓝小鱼一次添一对；「移出一个」删对应的那一项；「清空生物」把鱼群、蝠鲼、水草、珊瑚、气泡、水母、红蓝小鱼、螃蟹全清掉。点缸里任意位置撒鱼食。</div>
+  </div>
+  <canvas id="tank"></canvas>
+  <div id="foot">拖顶部空白处移动 · 右下角可拉伸大小</div>
+</div>
+<script>
+(function(){
+'use strict';
+var TAU=Math.PI*2;
+function rnd(a,b){return a+Math.random()*(b-a);}
+function clamp(v,a,b){return v<a?a:v>b?b:v;}
+function lerp(a,b,t){return a+(b-a)*t;}
+function angleTo(cur,target,maxStep){
+  var d=((target-cur+Math.PI)%TAU+TAU)%TAU-Math.PI;
+  if(Math.abs(d)<=maxStep)return target;
+  return cur+(d>0?1:-1)*maxStep;
+}
+
+var canvas=document.getElementById('tank');
+var ctx=canvas.getContext('2d');
+var W=900,H=700;              // 基准坐标，fitCanvas 会覆盖成真实窗口尺寸
+var WATER_Y=70,SAND_Y=615;
+var DPR=1;
+
+// 画布按「1 逻辑像素 = 1 屏幕像素」绘制：生物尺寸就是屏幕尺寸，不会被整体缩放
+function fitCanvas(){
+  var r=canvas.getBoundingClientRect();
+  var cw=Math.max(140,Math.round(r.width||canvas.clientWidth||320));
+  var ch=Math.max(110,Math.round(r.height||canvas.clientHeight||240));
+  DPR=Math.max(1,Math.min(2,window.devicePixelRatio||1));
+  canvas.width=Math.round(cw*DPR);
+  canvas.height=Math.round(ch*DPR);
+  ctx.setTransform(DPR,0,0,DPR,0,0);
+  var sx=cw/W,sy=ch/H;
+  W=cw;H=ch;
+  WATER_Y=Math.max(10,Math.round(H*.10));
+  SAND_Y=Math.round(H*.88);
+  scalePositions(sx,sy);
+}
+function scalePositions(sx,sy){
+  if(!(sx>0)||!(sy>0)||!isFinite(sx)||!isFinite(sy))return;
+  function sp(o){o.x*=sx;o.y*=sy;}
+  weeds.forEach(sp);corals.forEach(sp);bubbles.forEach(sp);rays.forEach(sp);foods.forEach(sp);
+  if(jellies)jellies.forEach(sp);
+  if(crabs)crabs.forEach(function(c){c.x*=sx;});   // 螃蟹的 y 永远跟着沙面，只缩放 x
+  if(pairs&&pairs.length){pairs.forEach(function(P){P.f.forEach(sp);P.goal.x*=sx;P.goal.y*=sy;});}
+  if(pinkSchool){sp(pinkSchool);pinkSchool.members.forEach(sp);}
+  if(blueSchool){sp(blueSchool);blueSchool.members.forEach(sp);}
+  sandDots=[];
+  for(var i=0;i<26;i++)sandDots.push({x:rnd(6,W-6),y:rnd(SAND_Y+8,Math.max(SAND_Y+12,H-8)),r:rnd(.7,1.6)});
+}
+var paused=false,last=null,tick=0;
+var STORE='desktop_aquarium_v1';
+var PINK='#2fe0c0',BLUE='#a294c2';   // 鱼群配色：青绿 / 灰紫（避开鱼食的黄色）
+var BLUEFISH='#63b3e8',REDFISH='#d7478f';   // 红蓝小鱼一对：蓝色大鱼 + 红色小鱼
+var JELLY_OUT='#b26bff',JELLY_IN='#ff7cc4';  // 发光水母：紫色外圈 + 粉色内芯
+var CRAB='#d3543c',CRAB_DARK='#7e2f22';      // 小螃蟹：砖红壳 + 深色细腿
+
+var LIGHT={
+  blue:'90,160,255', orange:'255,160,70', purple:'170,110,255', red:'255,90,100'
+};
+
+function stroke(color,width,blur,fn){
+  ctx.save();ctx.strokeStyle=color;ctx.lineWidth=width;ctx.lineCap='round';ctx.lineJoin='round';
+  ctx.shadowColor=color;ctx.shadowBlur=blur;ctx.beginPath();fn();ctx.stroke();ctx.restore();
+}
+function dot(color,r,blur,x,y){
+  ctx.save();ctx.fillStyle=color;ctx.shadowColor=color;ctx.shadowBlur=blur;
+  ctx.beginPath();ctx.arc(x,y,r,0,TAU);ctx.fill();ctx.restore();
+}
+
+var weeds=[],corals=[];
+var bubbles=[],foods=[],pinkSchool,blueSchool;
+var rays=[],jellies=[],pairs=[],crabs=[];
+var light={on:false,color:'blue'};
+var weather='none';
+var weatherParts=[],sandDots=[];
+
+function makeSchool(cx,cy,n,z,color){
+  var members=[];
+  for(var i=0;i<n;i++)members.push(newMember(cx,cy));
+  return {cx:cx,cy:cy,tx:cx,ty:cy,retarget:rnd(0,80),z:z,color:color,members:members};
+}
+function newMember(cx,cy){
+  return {x:cx+rnd(-28,28),y:cy+rnd(-18,18),vx:rnd(-.6,.6),vy:rnd(-.4,.4),
+          phase:rnd(0,TAU),dir:1,size:rnd(.8,1.15)};
+}
+function resetScenery(){
+  weeds=[{x:W*.05,h:H*.34,seed:0},{x:W*.12,h:H*.27,seed:1},{x:W*.90,h:H*.36,seed:2}];
+  corals=[{x:W*.22,s:.92,seed:0}];
+}
+function initWeather(){
+  weatherParts=[];
+  var n=weather==='rain'?30:(weather==='snow'?22:0);
+  for(var i=0;i<n;i++)weatherParts.push({
+    x:rnd(0,W),y:rnd(WATER_Y,SAND_Y),
+    v:weather==='rain'?rnd(2.0,3.2):rnd(.45,.9),
+    len:rnd(10,20),r:rnd(1.4,3.0),seed:rnd(0,100)
+  });
+}
+function resetAll(){
+  resetScenery();
+  pinkSchool=makeSchool(W*.24,H*.21,14,{x0:.06,x1:.42,y0:.08,y1:.30},PINK);
+  blueSchool=makeSchool(W*.76,H*.30,5,{x0:.58,x1:.92,y0:.15,y1:.42},BLUE);
+  var BP=[[.50,.19,3.4],[.52,.16,4.4],[.54,.13,2.6],[.79,.33,3.8],[.81,.31,2.4],
+          [.29,.20,2.0],[.57,.38,2.6],[.72,.52,2.2],[.38,.36,1.8],[.66,.26,2.0],[.20,.47,1.8]];
+  bubbles=BP.map(function(b){return {x:W*b[0],y:H*b[1],r:b[2],v:rnd(.11,.17)};});
+  foods=[];
+  rays=[];
+  jellies=[];
+  addJelly();addJelly();
+  crabs=[];
+  addCrab();
+  resetPairFish();
+  light={on:false,color:'blue'};
+  weather='none';
+  sandDots=[];
+  for(var i=0;i<26;i++)sandDots.push({x:rnd(8,W-8),y:rnd(SAND_Y+8,Math.max(SAND_Y+12,H-8)),r:rnd(.7,1.6)});
+  initWeather();
+  syncUI();
+}
+function newRay(x,y){
+  var bs=rnd(.50,.64),dir=Math.random()<.5?-1:1;
+  return {x:x,y:y,a:dir>0?rnd(-.2,.2):Math.PI+rnd(-.2,.2),dir:dir,tx:x,ty:y,scale:rnd(.24,.30),
+          phase:rnd(0,TAU),speed:bs,baseSpeed:bs,retarget:0,wait:0};
+}
+function addRay(){
+  rays.push(newRay(rnd(W*.30,W*.62),rnd(WATER_Y+(SAND_Y-WATER_Y)*.42,SAND_Y-(SAND_Y-WATER_Y)*.22)));
+}
+function addBubble(){
+  bubbles.push({x:rnd(W*.08,W*.92),y:SAND_Y-rnd(0,H*.1),r:rnd(2,4.4),v:rnd(.11,.17)});
+}
+function setSchoolCount(g,n){
+  n=Math.max(0,Math.min(80,Math.round(n||0)));
+  while(g.members.length<n)g.members.push(newMember(g.cx,g.cy));
+  while(g.members.length>n)g.members.pop();
+}
+function setBubbleCount(n){
+  n=Math.max(0,Math.min(80,Math.round(n||0)));
+  while(bubbles.length<n)addBubble();
+  while(bubbles.length>n)bubbles.pop();
+}
+function save(){
+  try{
+    localStorage.setItem(STORE,JSON.stringify({
+      weeds:weeds.map(function(w){return {x:w.x/W,h:w.h/H,seed:w.seed};}),
+      corals:corals.map(function(c){return {x:c.x/W,s:c.s,seed:c.seed};}),
+      counts:{pink:pinkSchool.members.length,blue:blueSchool.members.length,bubble:bubbles.length,
+              pair:pairs.length,jelly:jellies.length,crab:crabs.length},
+      rays:rays.map(function(r){return {x:r.x/W,y:r.y/H,a:r.a,s:r.scale,ph:r.phase,sp:r.speed};}),
+      light:light,weather:weather
+    }));
+  }catch(e){}
+}
+function load(){
+  try{
+    var d=JSON.parse(localStorage.getItem(STORE)||'null');
+    if(!d)return false;
+    weeds=(d.weeds||[]).map(function(o){return {x:o.x*W,h:o.h*H,seed:o.seed||0};});
+    corals=(d.corals||[]).map(function(o){return {x:o.x*W,s:o.s||1,seed:o.seed||0};});
+    // 数量按「总数」存，加过还是减过都能原样恢复；同时兼容旧存档的 extra
+    if(d.counts){
+      setSchoolCount(pinkSchool,d.counts.pink!=null?d.counts.pink:14);
+      setSchoolCount(blueSchool,d.counts.blue!=null?d.counts.blue:5);
+      setBubbleCount(d.counts.bubble!=null?d.counts.bubble:11);
+      setPairCount(d.counts.pair!=null?d.counts.pair:1);
+      setJellyCount(d.counts.jelly!=null?d.counts.jelly:2);
+      setCrabCount(d.counts.crab!=null?d.counts.crab:1);
+    }else if(d.extra){
+      for(var i=0;i<(d.extra.pink||0);i++)pinkSchool.members.push(newMember(pinkSchool.cx,pinkSchool.cy));
+      for(var j=0;j<(d.extra.blue||0);j++)blueSchool.members.push(newMember(blueSchool.cx,blueSchool.cy));
+      for(var k=0;k<(d.extra.bubble||0);k++)addBubble();
+    }
+    rays=(d.rays||[]).map(function(o){
+      var sc=Math.min(.30,Math.max(.20,o.s||.27));
+      var bs=Math.min(.64,Math.max(.40,o.sp||.56));
+      var dir=Math.random()<.5?-1:1;
+      return {x:o.x*W,y:o.y*H,a:dir>0?rnd(-.2,.2):Math.PI+rnd(-.2,.2),dir:dir,
+              tx:o.x*W,ty:o.y*H,s:sc,scale:sc,phase:o.ph||0,
+              speed:bs,baseSpeed:bs,retarget:0,wait:0};
+    });
+    light=(d.light&&typeof d.light.on==='boolean')?{on:d.light.on,color:d.light.color||'blue'}:{on:false,color:'blue'};
+    if(!LIGHT[light.color])light.color='blue';
+    weather=d.weather||'none';
+    if(['none','rain','snow','fog'].indexOf(weather)<0)weather='none';
+    initWeather();
+    syncUI();
+    return true;
+  }catch(e){return false;}
+}
+function addCreature(kind){
+  if(kind==='ray')addRay();
+  else if(kind==='weed')weeds.push({x:rnd(W*.06,W*.94),h:rnd(H*.24,H*.40),seed:rnd(0,10)});
+  else if(kind==='coral')corals.push({x:rnd(W*.08,W*.92),s:rnd(.7,1.2),seed:rnd(0,10)});
+  else if(kind==='pink')pinkSchool.members.push(newMember(pinkSchool.cx,pinkSchool.cy));
+  else if(kind==='blue')blueSchool.members.push(newMember(blueSchool.cx,blueSchool.cy));
+  else if(kind==='bubble')addBubble();
+  else if(kind==='pair')addPair();
+  else if(kind==='jelly')addJelly();
+  else if(kind==='crab')addCrab();
+  save();
+}
+// 移出一个：跟「加入」对应的反向操作，什么都不剩时点也没关系
+function removeCreature(kind){
+  if(kind==='ray')rays.pop();
+  else if(kind==='weed')weeds.pop();
+  else if(kind==='coral')corals.pop();
+  else if(kind==='pink')pinkSchool.members.pop();
+  else if(kind==='blue')blueSchool.members.pop();
+  else if(kind==='bubble')bubbles.pop();
+  else if(kind==='pair')pairs.pop();
+  else if(kind==='jelly')jellies.pop();
+  else if(kind==='crab')crabs.pop();
+  save();
+}
+// 清空：所有生物都清掉，红蓝小鱼和发光水母也一样（可以再用下拉重新加回来）
+function clearCreatures(){
+  rays=[];weeds=[];corals=[];bubbles=[];foods=[];
+  pairs=[];jellies=[];crabs=[];
+  pinkSchool.members.length=0;
+  blueSchool.members.length=0;
+  save();
+}
+function syncUI(){
+  document.getElementById('btnLight').textContent=light.on?'开 · 氛围灯':'关 · 氛围灯';
+  document.getElementById('selLightColor').value=light.color;
+  document.getElementById('selWeather').value=weather;
+  document.getElementById('btnPause').textContent=paused?'继续':'暂停';
+}
+
+function nearestFood(x,y){
+  var best=null,bd=1e9;
+  for(var i=0;i<foods.length;i++){
+    var f=foods[i],dx=f.x-x,dy=f.y-y,d=dx*dx+dy*dy;
+    if(d<bd){bd=d;best=f;}
+  }
+  return best;
+}
+function updateSchool(g,dt){
+  g.retarget-=dt;
+  if(g.retarget<=0||Math.hypot(g.tx-g.cx,g.ty-g.cy)<40){
+    g.tx=rnd(W*g.z.x0,W*g.z.x1);g.ty=rnd(H*g.z.y0,H*g.z.y1);g.retarget=rnd(160,320);
+  }
+  g.cx=lerp(g.cx,g.tx,.004*dt);g.cy=lerp(g.cy,g.ty,.004*dt);
+  var ms=g.members;
+  for(var i=0;i<ms.length;i++){
+    var m=ms[i];
+    m.phase+=.12*dt;
+    var ax=(g.cx-m.x)*.004,ay=(g.cy-m.y)*.004;
+    for(var j=0;j<ms.length;j++){
+      if(j===i)continue;
+      var o=ms[j],dx=m.x-o.x,dy=m.y-o.y,d2=dx*dx+dy*dy;
+      if(d2>16&&d2<220){ax+=dx/d2*8;ay+=dy/d2*8;}
+    }
+    var f=nearestFood(m.x,m.y);
+    if(f){
+      var fx=f.x-m.x,fy=f.y-m.y;
+      ax+=fx*.012;ay+=fy*.012;
+      if(fx*fx+fy*fy<150)f.dead=true;
+    }
+    m.vx=lerp(m.vx,ax+Math.sin(tick*.012+m.phase)*.035,.04*dt);
+    m.vy=lerp(m.vy,ay+Math.cos(tick*.014+m.phase)*.035,.04*dt);
+    var vs=Math.hypot(m.vx,m.vy)||1;
+    if(vs>.85){m.vx=m.vx/vs*.85;m.vy=m.vy/vs*.85;}
+    m.x=clamp(m.x+m.vx*dt,10,W-10);
+    m.y=clamp(m.y+m.vy*dt,WATER_Y+18,SAND_Y-25);
+    if(Math.abs(m.vx)>.03)m.dir=m.vx>0?1:-1;
+  }
+}
+function updateRays(dt){
+  var pad=Math.min(W,H)*.16+22;
+  var y0=WATER_Y+24,y1=SAND_Y-22;
+  for(var i=0;i<rays.length;i++){
+    var r=rays[i];
+    if(typeof r.dir!=='number')r.dir=Math.random()<.5?-1:1;
+    r.phase+=.012*dt;
+    // 朝「缸外前方 + 一个缓慢上下漂移的高度」巡游：基本直线，偶尔缓慢换高度
+    var farX=r.dir>0?W+40:-40;
+    var farY=(y0+y1)/2+Math.sin(r.phase)*((y1-y0)*.32);
+    var want=Math.atan2(farY-r.y,farX-r.x);
+    var gap=Math.abs(((want-r.a+Math.PI)%(2*Math.PI)+2*Math.PI)%(2*Math.PI)-Math.PI);
+    r.a=angleTo(r.a,want,dt*(gap>1.2?.085:.006));
+    r.speed=lerp(r.speed,r.baseSpeed,.03*dt);
+    r.x+=Math.cos(r.a)*r.speed*dt;
+    r.y+=Math.sin(r.a)*r.speed*dt;
+    if(r.x>W-pad){r.x=W-pad;r.dir=-1;}
+    if(r.x<pad){r.x=pad;r.dir=1;}
+    r.y=clamp(r.y,y0,y1);
+  }
+}
+
+// ===== 背景图：用户自己选一张图垫在最底下，靠近沙面淡出、和沙子融在一起 =====
+var BG_KEY='fish.bg.v1';
+var bgImg=null,bgCanvas=null,bgOn=false,bgA=1;
+
+function refreshBgUI(){
+  var p=document.getElementById('btnBgPick');
+  if(p)p.textContent=bgOn?'换一张':'选择图片';
+}
+
+// 把图「cover 铺满 + 底部淡出」预先合成到一张离屏画布，每帧只画这一张贴图
+function buildBg(){
+  if(!bgImg||!bgImg.width)return;
+  if(!bgCanvas)bgCanvas=document.createElement('canvas');
+  var px=DPR;
+  bgCanvas.width=Math.max(1,Math.round(W*px));
+  bgCanvas.height=Math.max(1,Math.round(H*px));
+  var g=bgCanvas.getContext('2d');
+  g.setTransform(px,0,0,px,0,0);
+  g.clearRect(0,0,W,H);
+
+  var s=Math.max(W/bgImg.width,H/bgImg.height);      // 裁剪铺满，不留边
+  var dw=bgImg.width*s,dh=bgImg.height*s;
+  g.drawImage(bgImg,(W-dw)/2,(H-dh)/2,dw,dh);
+
+  // 底部淡出：在沙面之上就开始变淡，到沙面正好透明，接上沙子看不出接缝
+  g.globalCompositeOperation='destination-in';
+  var y0=SAND_Y-Math.max(26,H*.13),y1=SAND_Y+Math.max(4,H*.015);
+  var gr=g.createLinearGradient(0,y0,0,y1);
+  gr.addColorStop(0,'rgba(0,0,0,1)');
+  gr.addColorStop(.55,'rgba(0,0,0,.62)');
+  gr.addColorStop(1,'rgba(0,0,0,0)');
+  g.fillStyle=gr;g.fillRect(0,0,W,H);
+  g.globalCompositeOperation='source-over';
+}
+
+function drawBgImage(){
+  if(!bgOn||!bgImg||bgA<=0)return;
+  if(!bgCanvas||bgCanvas.width!==Math.round(W*DPR)||bgCanvas.height!==Math.round(H*DPR))buildBg();
+  if(!bgCanvas)return;
+  ctx.save();
+  ctx.globalAlpha=bgA;
+  ctx.drawImage(bgCanvas,0,0,W,H);
+  ctx.restore();
+}
+
+function applyBgUrl(url){
+  if(!url){clearBg();return;}
+  var im=new Image();
+  im.onload=function(){bgImg=im;bgOn=true;bgCanvas=null;refreshBgUI();};
+  im.onerror=function(){bgImg=null;bgOn=false;bgCanvas=null;refreshBgUI();};
+  im.src=url;
+}
+
+function clearBg(){
+  bgImg=null;bgCanvas=null;bgOn=false;
+  try{localStorage.removeItem(BG_KEY);}catch(e){}
+  refreshBgUI();
+}
+
+function loadBg(){
+  try{var u=localStorage.getItem(BG_KEY);if(u)applyBgUrl(u);}catch(e){}
+  refreshBgUI();
+}
+
+function setBgFromFile(file){
+  if(!file)return;
+  if(!/^image\//.test(file.type||'')&&!/\.(png|jpe?g|webp|gif|bmp|avif)$/i.test(file.name||'')){
+    alert('这好像不是图片文件，换一张试试');return;
+  }
+  var fr=new FileReader();
+  fr.onload=function(){
+    var im=new Image();
+    im.onload=function(){
+      // 长边缩到 1920 再压成 webp：几 MB 的照片能缩到几百 KB，存本地才稳
+      var max=1920,s=Math.min(1,max/Math.max(im.width||1,im.height||1));
+      var cw=Math.max(1,Math.round((im.width||1)*s)),ch=Math.max(1,Math.round((im.height||1)*s));
+      var c=document.createElement('canvas');c.width=cw;c.height=ch;
+      var g=c.getContext('2d');g.drawImage(im,0,0,cw,ch);
+      var url='';
+      try{url=c.toDataURL('image/webp',.85);}catch(e){}
+      if(!url||url.length<64){try{url=c.toDataURL('image/jpeg',.85);}catch(e){}}
+      if(!url){alert('这张图处理不了，换一张试试');return;}
+      try{localStorage.setItem(BG_KEY,url);}catch(e){
+        alert('这张图太大了，存不下，换一张小一点的');return;
+      }
+      applyBgUrl(url);
+    };
+    im.onerror=function(){alert('这张图读不出来，换一张试试');};
+    im.src=fr.result;
+  };
+  fr.onerror=function(){alert('文件读取失败，换一张试试');};
+  fr.readAsDataURL(file);
+}
+
+// ===== 透明背景：每帧只清空，不铺底色 =====
+function drawBackground(){
+  ctx.clearRect(0,0,W,H);
+  drawBgImage();                       // 有背景图就先垫在最底下
+  // 极淡的水色，让鱼缸在桌面上有存在感，同时仍然透出桌面
+  var g=ctx.createLinearGradient(0,WATER_Y,0,SAND_Y);
+  g.addColorStop(0,'rgba(60,140,210,.10)');
+  g.addColorStop(1,'rgba(30,90,150,.05)');
+  ctx.save();ctx.fillStyle=g;ctx.fillRect(0,WATER_Y,W,SAND_Y-WATER_Y);ctx.restore();
+}
+function drawAmbient(){
+  if(!light.on)return;
+  var c=LIGHT[light.color]||LIGHT.blue;
+  ctx.save();
+  ctx.strokeStyle='rgba('+c+',.85)';ctx.lineWidth=2.4;
+  ctx.shadowColor='rgba('+c+',.9)';ctx.shadowBlur=12;
+  ctx.beginPath();ctx.moveTo(0,WATER_Y-14);ctx.lineTo(W,WATER_Y-14);ctx.stroke();
+  var g=ctx.createLinearGradient(0,WATER_Y,0,SAND_Y);
+  g.addColorStop(0,'rgba('+c+',.20)');
+  g.addColorStop(.5,'rgba('+c+',.07)');
+  g.addColorStop(1,'rgba('+c+',0)');
+  ctx.fillStyle=g;ctx.fillRect(0,WATER_Y,W,SAND_Y-WATER_Y);
+  var g2=ctx.createLinearGradient(0,0,W,0);
+  g2.addColorStop(0,'rgba('+c+',.11)');g2.addColorStop(.5,'rgba('+c+',0)');g2.addColorStop(1,'rgba('+c+',.11)');
+  ctx.fillStyle=g2;ctx.fillRect(0,WATER_Y,W,SAND_Y-WATER_Y);
+  ctx.restore();
+}
+function drawWaterLine(){
+  stroke('#4da6ff',2,8,function(){
+    for(var x=0;x<=W;x+=8){
+      var y=WATER_Y+Math.sin(x*.012+tick*.01)*3.2+Math.sin(x*.03)*1.4;
+      if(x===0)ctx.moveTo(x,y);else ctx.lineTo(x,y);
+    }
+  });
+}
+function drawSand(){
+  if(bgOn&&bgA>0){
+    // 有背景图：沙面从沙线「上方」就开始起雾，正好接住图片淡出的那一段，
+    // 看起来是照片慢慢变成沙子，而不是一条硬边；到底部铺实，不透出桌面。
+    var yTop=SAND_Y-Math.max(20,H*.10);
+    var g=ctx.createLinearGradient(0,yTop,0,H);
+    var k=(SAND_Y-yTop)/Math.max(1,H-yTop);          // 沙线在渐变里的位置
+    g.addColorStop(0,'rgba(250,196,132,0)');
+    g.addColorStop(clamp(k,.05,.95),'rgba(250,196,132,.90)');
+    g.addColorStop(1,'rgba(240,172,104,.70)');
+    ctx.save();ctx.fillStyle=g;ctx.fillRect(0,yTop,W,H-yTop);ctx.restore();
+  }else{
+    var g0=ctx.createLinearGradient(0,SAND_Y,0,H);
+    g0.addColorStop(0,'rgba(255,179,71,.26)');g0.addColorStop(1,'rgba(255,179,71,0)');
+    ctx.save();ctx.fillStyle=g0;ctx.fillRect(0,SAND_Y,W,H-SAND_Y);ctx.restore();
+  }
+  stroke('#ffb347',2.8,8,function(){
+    for(var x=0;x<=W;x+=8){
+      var y=SAND_Y+Math.sin(x*.015)*2.4+Math.sin(x*.006)*3.2;
+      if(x===0)ctx.moveTo(x,y);else ctx.lineTo(x,y);
+    }
+  });
+  ctx.save();ctx.fillStyle='rgba(255,200,120,.34)';
+  for(var i=0;i<sandDots.length;i++){
+    var d=sandDots[i];ctx.beginPath();ctx.arc(d.x,d.y,d.r,0,TAU);ctx.fill();
+  }
+  ctx.restore();
+}
+function drawWeeds(t){
+  for(var i=0;i<weeds.length;i++){
+    var p=weeds[i];
+    stroke('#3dff8a',3.4,7,function(){
+      ctx.moveTo(p.x,SAND_Y);
+      ctx.quadraticCurveTo(p.x+Math.sin(t*.7+p.seed)*7,SAND_Y-p.h*.55,p.x+Math.sin(t*.9+p.seed)*11,SAND_Y-p.h);
+    });
+  }
+}
+function drawCorals(){
+  for(var i=0;i<corals.length;i++){
+    var c=corals[i];
+    ctx.save();ctx.translate(c.x,SAND_Y);ctx.scale(c.s*.82,c.s*.82);
+    stroke('#ff6b4a',3.8,7,function(){
+      ctx.moveTo(0,0);ctx.quadraticCurveTo(-4,-42,0,-80);
+      ctx.moveTo(-2,-28);ctx.quadraticCurveTo(-18,-42,-26,-62);
+      ctx.moveTo(-1,-46);ctx.quadraticCurveTo(14,-60,22,-74);
+      ctx.moveTo(-20,-52);ctx.lineTo(-29,-66);
+      ctx.moveTo(18,-66);ctx.lineTo(27,-80);
+      ctx.moveTo(-24,-58);ctx.lineTo(-18,-70);
+    });
+    ctx.restore();
+  }
+}
+function drawBubbles(){
+  ctx.save();ctx.strokeStyle='#cfe9ff';ctx.lineWidth=1.3;
+  for(var i=0;i<bubbles.length;i++){
+    var b=bubbles[i];
+    ctx.beginPath();ctx.arc(b.x,b.y,b.r,0,TAU);ctx.stroke();
+  }
+  ctx.restore();
+}
+// ===== 蝠鲼：01 号画板定稿版，参数原样缩放 =====
+function drawRays(t){
+  for(var i=0;i<rays.length;i++){
+    var r=rays[i],k=r.scale;
+    var s=165*k,n=-54*k,b=61*k,tl=154*k;
+    var tip=8*k+Math.sin(t*2.2+r.phase)*15*k;
+    ctx.save();
+    ctx.translate(r.x,r.y);ctx.rotate(r.a+Math.PI/2);
+    ctx.lineJoin='round';ctx.lineCap='round';
+    ctx.beginPath();
+    ctx.moveTo(0,n);
+    ctx.quadraticCurveTo(-14*k,n-2*k,-22*k,n-30*k);
+    ctx.quadraticCurveTo(-s*.55,-30*k,-s,tip);
+    ctx.quadraticCurveTo(-s*.62,22*k,-45*k,b-14*k);
+    ctx.quadraticCurveTo(-20*k,b,0,b);
+    ctx.quadraticCurveTo(20*k,b,45*k,b-14*k);
+    ctx.quadraticCurveTo(s*.62,22*k,s,tip);
+    ctx.quadraticCurveTo(s*.55,-30*k,22*k,n-30*k);
+    ctx.quadraticCurveTo(14*k,n-2*k,0,n);
+    ctx.closePath();
+    ctx.fillStyle='rgba(10,26,36,.45)';ctx.fill();
+    ctx.strokeStyle='#a8d4e6';ctx.lineWidth=2;
+    ctx.shadowColor='#a8d4e6';ctx.shadowBlur=8;ctx.stroke();
+    ctx.beginPath();ctx.moveTo(0,b);
+    ctx.quadraticCurveTo(4*k,b+tl*.62,2*k,b+tl);ctx.stroke();
+    ctx.shadowBlur=0;ctx.fillStyle='#eaf6f8';
+    ctx.beginPath();ctx.arc(-11*k,n+12*k,1.9,0,TAU);ctx.fill();
+    ctx.beginPath();ctx.arc(11*k,n+12*k,1.9,0,TAU);ctx.fill();
+    ctx.restore();
+  }
+}
+// ===== 红蓝小鱼：一对两只，各自游动；可添加多对、可移除、可清空 =====
+// pairs[i] = {f:[蓝鱼, 红鱼], goal:{x,y,t}}，每一对有自己独立的目的地
+function newPairFish(col,size,x,y,cruise,a){
+  return {x:x,y:y,a:a,speed:cruise,cruise:cruise,phase:rnd(0,TAU),wag:rnd(0,TAU),
+          S:size,col:col,ox:rnd(-22,22),oy:rnd(-14,14)};
+}
+function makePair(cx,cy){
+  // S 是整条鱼的总长（含尾），约蝠鲼长度的一半
+  var S=clamp(W*.118,30,40);
+  return {f:[
+    newPairFish(BLUEFISH,S,cx,cy,.56,rnd(-.5,.5)),
+    newPairFish(REDFISH,S*.76,cx-S*1.2,cy+H*.08,.64,Math.PI+rnd(-.4,.4))
+  ],goal:{x:0,y:0,t:0}};
+}
+function pairNewGoal(P,fromX,fromY){
+  var y0=WATER_Y+(SAND_Y-WATER_Y)*.18,y1=SAND_Y-(SAND_Y-WATER_Y)*.28;
+  var minD=Math.min(W,H)*.42,bx=fromX,by=fromY,best=-1;
+  for(var i=0;i<14;i++){
+    var tx=rnd(W*.14,W*.86),ty=rnd(y0,y1),d=Math.hypot(tx-fromX,ty-fromY);
+    if(d>best){best=d;bx=tx;by=ty;}
+    if(d>minD)break;
+  }
+  P.goal.x=bx;P.goal.y=by;P.goal.t=rnd(420,760);
+  for(var j=0;j<P.f.length;j++){P.f[j].ox=rnd(-24,24);P.f[j].oy=rnd(-16,16);}
+}
+function addPair(){
+  var cx=rnd(W*.26,W*.70),cy=rnd(WATER_Y+(SAND_Y-WATER_Y)*.28,SAND_Y-(SAND_Y-WATER_Y)*.26);
+  var P=makePair(cx,cy);
+  pairNewGoal(P,cx,cy);
+  pairs.push(P);
+}
+function resetPairFish(){
+  var cx=W*.42,cy=H*.46,P=makePair(cx,cy);
+  pairNewGoal(P,cx+80,cy);
+  pairs=[P];
+}
+function setPairCount(n){
+  n=clamp(Math.round(n||0),0,20);
+  while(pairs.length<n)addPair();
+  while(pairs.length>n)pairs.pop();
+}
+function updatePairFish(dt){
+  var y0=WATER_Y+16,y1=SAND_Y-18;
+  for(var p=0;p<pairs.length;p++){
+    var P=pairs[p],G=P.goal,f0=P.f[0],f1=P.f[1];
+    // 两条鱼都游到目的地附近，或时间到了，就一起换个远的目标
+    G.t-=dt;
+    var near0=Math.hypot(G.x-f0.x,G.y-f0.y)<64;
+    var near1=Math.hypot(G.x-f1.x,G.y-f1.y)<64;
+    if(G.t<=0||(near0&&near1))pairNewGoal(P,(f0.x+f1.x)/2,(f0.y+f1.y)/2);
+
+    for(var i=0;i<P.f.length;i++){
+      var f=P.f[i],o=P.f[1-i];
+      f.phase+=dt*(.09+f.speed*.10);
+      // 自己的目标 = 本对目的地 + 个人偏移（所以是一起走、但各走各的路线）
+      var gx=G.x+f.ox,gy=G.y+f.oy;
+      var tdx=gx-f.x,tdy=gy-f.y,td=Math.hypot(tdx,tdy);
+      var dx=o.x-f.x,dy=o.y-f.y,d=Math.hypot(dx,dy)||1;
+      var fo=nearestFood(f.x,f.y),chase=false;
+
+      // 期望朝向：够远就朝目标游，快到了就保持航向顺势穿过去（不绕圈）
+      var wantA=f.a;
+      if(td>52)wantA=Math.atan2(tdy,tdx)+Math.sin(tick*.008+f.wag)*.22;
+      if(fo){
+        var fx=fo.x-f.x,fy=fo.y-f.y,fd=Math.hypot(fx,fy)||1;
+        if(fd<120){wantA=Math.atan2(fy,fx)+Math.sin(tick*.02+f.wag)*.08;chase=true;}
+        if(fd<9)fo.dead=true;
+      }
+      // 贴太近就侧身让开，别叠在一起
+      if(d<20&&!chase){
+        var side=(Math.cos(f.a)*dy-Math.sin(f.a)*dx)>0?-1:1;
+        wantA+=side*.85;
+      }
+      // 快碰壁时提前拐回来
+      if(f.x<32)wantA=angleTo(wantA,0,.95);
+      else if(f.x>W-32)wantA=angleTo(wantA,Math.PI,.95);
+      if(f.y<y0+14)wantA=angleTo(wantA,Math.PI/2,.95);
+      else if(f.y>y1-14)wantA=angleTo(wantA,-Math.PI/2,.95);
+
+      var err=Math.abs(((wantA-f.a+Math.PI)%TAU+TAU)%TAU-Math.PI);
+      // 保持匀速前进，只改朝向：这样是「游」，不是「飘」
+      f.a=angleTo(f.a,wantA,dt*(err>1.35?.055:.024));
+      var wantS=f.cruise*(chase?1.85:1)*(err>.7?.82:1);
+      f.speed=lerp(f.speed,wantS,.03*dt);
+      f.x+=Math.cos(f.a)*f.speed*dt;
+      f.y+=Math.sin(f.a)*f.speed*dt;
+      if(f.x<12){f.x=12;f.a=angleTo(f.a,0,.3);}
+      if(f.x>W-12){f.x=W-12;f.a=angleTo(f.a,Math.PI,.3);}
+      if(f.y<y0){f.y=y0;f.a=angleTo(f.a,Math.PI/2,.3);}
+      if(f.y>y1){f.y=y1;f.a=angleTo(f.a,-Math.PI/2,.3);}
+    }
+  }
+}
+function hexA(h,a){
+  return 'rgba('+parseInt(h.substr(1,2),16)+','+parseInt(h.substr(3,2),16)+','+parseInt(h.substr(5,2),16)+','+a+')';
+}
+function drawPairFish(f){
+  var S=f.S;
+  var a=f.a;
+  var t=Math.max(1.4,S*.062);
+  var wag=Math.sin(f.phase*2.4)*.20;
+  ctx.save();
+  ctx.translate(f.x,f.y);
+  ctx.rotate(a);
+  if(Math.cos(a)<0)ctx.scale(1,-1);
+  ctx.lineJoin='round';ctx.lineCap='round';
+  ctx.shadowBlur=0;   // 手绘风：只留描边，不加发光，免得半透明填充叠出假高光
+  // 尾巴：宽分叉，接在尾柄外侧；不描尾柄那条横线，免得像贴上去的
+  ctx.save();
+  ctx.translate(-.22*S,0);ctx.rotate(wag);
+  ctx.beginPath();
+  ctx.moveTo(-.02*S,-.080*S);
+  ctx.quadraticCurveTo(-.16*S,-.195*S,-.30*S,-.295*S);
+  ctx.lineTo(-.145*S,0);
+  ctx.lineTo(-.30*S,.295*S);
+  ctx.quadraticCurveTo(-.16*S,.195*S,-.02*S,.080*S);
+  ctx.fillStyle=hexA(f.col,.18);ctx.fill();
+  ctx.strokeStyle=f.col;ctx.lineWidth=t;ctx.stroke();
+  ctx.restore();
+  // 身体：细长的柳叶形，头尖、尾柄收细
+  ctx.beginPath();
+  ctx.moveTo(.50*S,0);
+  ctx.bezierCurveTo(.38*S,-.105*S,.12*S,-.168*S,-.02*S,-.150*S);
+  ctx.bezierCurveTo(-.13*S,-.135*S,-.20*S,-.075*S,-.22*S,-.038*S);
+  ctx.quadraticCurveTo(-.235*S,0,-.22*S,.038*S);
+  ctx.bezierCurveTo(-.20*S,.075*S,-.13*S,.135*S,-.02*S,.150*S);
+  ctx.bezierCurveTo(.12*S,.168*S,.38*S,.105*S,.50*S,0);
+  ctx.closePath();
+  ctx.fillStyle=hexA(f.col,.40);ctx.fill();
+  ctx.strokeStyle=f.col;ctx.lineWidth=t;ctx.stroke();
+  // 鳃线：靠近头部
+  ctx.shadowBlur=0;
+  ctx.beginPath();
+  ctx.moveTo(.225*S,-.088*S);
+  ctx.quadraticCurveTo(.125*S,0,.225*S,.072*S);
+  ctx.stroke();
+  // 眼睛
+  ctx.fillStyle='rgba(14,26,34,.85)';
+  ctx.beginPath();ctx.arc(.355*S,-.042*S,Math.max(1.1,S*.032),0,TAU);ctx.fill();
+  ctx.restore();
+}
+function drawPair(){
+  for(var p=0;p<pairs.length;p++){
+    drawPairFish(pairs[p].f[0]);
+    drawPairFish(pairs[p].f[1]);
+  }
+}
+function drawPinkSchool(){
+  var ms=pinkSchool.members;
+  for(var i=0;i<ms.length;i++){
+    var m=ms[i],S=9*m.size,sw=Math.sin(m.phase)*.12;
+    ctx.save();ctx.translate(m.x,m.y);ctx.scale(m.dir,1);
+    ctx.fillStyle=PINK;
+    ctx.beginPath();
+    ctx.moveTo(S*.6,0);
+    ctx.quadraticCurveTo(0,-S*.42,-S*.45,0);
+    ctx.quadraticCurveTo(0,S*.42,S*.6,0);
+    ctx.closePath();ctx.fill();
+    ctx.beginPath();
+    ctx.moveTo(-S*.42,0);ctx.lineTo(-S*.78,-S*.34+sw*S);
+    ctx.lineTo(-S*.6,0);ctx.lineTo(-S*.78,S*.34+sw*S);
+    ctx.closePath();ctx.fill();
+    ctx.fillStyle='#26202c';
+    ctx.beginPath();ctx.arc(S*.32,-S*.08,Math.max(.9,S*.075),0,TAU);ctx.fill();
+    ctx.restore();
+  }
+}
+function drawBlueSchool(){
+  var ms=blueSchool.members;
+  for(var i=0;i<ms.length;i++){
+    var m=ms[i];
+    ctx.save();ctx.translate(m.x,m.y);ctx.scale(m.dir,1);
+    ctx.strokeStyle=BLUE;ctx.lineWidth=1.5;ctx.lineCap='round';ctx.lineJoin='round';
+    ctx.shadowColor=BLUE;ctx.shadowBlur=6;
+    ctx.beginPath();
+    ctx.moveTo(10,0);ctx.quadraticCurveTo(1.4,-7,-7,0);ctx.quadraticCurveTo(1.4,7,10,0);
+    ctx.stroke();
+    var sw=Math.sin(m.phase*1.8)*2;
+    ctx.beginPath();
+    ctx.moveTo(-7,0);ctx.lineTo(-14,-5.6+sw);
+    ctx.moveTo(-7,0);ctx.lineTo(-14,5.6+sw);
+    ctx.stroke();
+    ctx.fillStyle=BLUE;ctx.beginPath();ctx.arc(5,-1.4,1.2,0,TAU);ctx.fill();
+    ctx.restore();
+  }
+}
+// ===== 发光水母：紫色外圈 + 粉色内芯（脑子），缓慢上浮、伞盖脉动 =====
+function newJelly(x,y){
+  return {x:x,y:y,r:rnd(12,17),vy:-rnd(.05,.09),phase:rnd(0,TAU),seed:rnd(0,100),
+          state:'rise',hold:0,squash:0,deep:rnd(.30,.58)};
+}
+function addJelly(){
+  var j=newJelly(0,0),bx=0,by=0,best=-1;
+  // 尽量别和已有水母叠在一起：试几个位置，挑离同伴最远的
+  for(var i=0;i<12;i++){
+    var tx=rnd(W*.16,W*.84),
+        ty=rnd(WATER_Y+(SAND_Y-WATER_Y)*.26,SAND_Y-(SAND_Y-WATER_Y)*.14);
+    var d=jellies.length?1e9:1;
+    for(var k=0;k<jellies.length;k++)d=Math.min(d,Math.hypot(tx-jellies[k].x,ty-jellies[k].y));
+    if(d>best){best=d;bx=tx;by=ty;}
+    if(d>j.r*3.4)break;
+  }
+  j.x=bx;j.y=by;
+  jellies.push(j);
+}
+function setJellyCount(n){
+  n=clamp(Math.round(n||0),0,24);
+  while(jellies.length<n)addJelly();
+  while(jellies.length>n)jellies.pop();
+}
+// 水母的垂直运动：脉动上浮 → 贴水面减速停一下 → 慢慢下沉 → 到中下层再上浮
+// 全程速度连续变化，位置只夹不跳，不会出现「瞬移回缸底」
+function updateJellies(dt){
+  var ceil0=WATER_Y, floor0=SAND_Y;
+  for(var i=0;i<jellies.length;i++){
+    var j=jellies[i],R=j.r;
+    var ceil=ceil0+R*1.52;          // 伞盖顶端刚好顶到水面
+    var floor=floor0-R*2.0;         // 触须末端刚好垂到沙面
+    var want=0;
+    if(j.state==='rise'){
+      var pulse=Math.max(0,Math.sin(j.phase*2.1));
+      want=-(.055+.095*pulse);      // 收伞那一下给一个上冲
+      if(j.y<=ceil+2){j.state='hover';j.hold=rnd(45,110);want=0;}
+    }else if(j.state==='hover'){
+      j.hold-=dt;
+      want=0;
+      if(j.hold<=0){j.state='sink';}
+    }else{
+      want=.075+.02*Math.sin(j.seed);   // 下沉更慢，触须被水拖住
+      if(j.y>=floor-2){j.state='rise';}
+    }
+    j.vy=lerp(j.vy,want,.045*dt);   // 速度平滑过渡，这是「不假」的关键
+    j.y+=j.vy*dt;
+    j.y=clamp(j.y,ceil,floor);
+    j.phase+=.026*(j.state==='sink'?.74:1)*dt;
+    j.squash=lerp(j.squash,j.state==='hover'?1:0,.07*dt);
+    j.x+=Math.sin(j.phase*1.1+j.seed)*.13*dt*(j.state==='hover'?.45:1);
+    j.x=clamp(j.x,R*1.7,W-R*1.7);
+  }
+}
+function drawJellies(t){
+  for(var i=0;i<jellies.length;i++){
+    var j=jellies[i],R=j.r;
+    var pulse=Math.sin(j.phase*2.1)*(1-j.squash*.7);
+    // 贴到水面时伞盖被压扁、横向摊开一点，触须也收短
+    var sx=1+pulse*.07+j.squash*.11,sy=1-pulse*.09-j.squash*.15;
+    ctx.save();
+    ctx.translate(j.x,j.y);
+    // 整体柔光：让水母在透明桌面上真的「发光」
+    var halo=ctx.createRadialGradient(0,-R*.3,R*.25,0,-R*.3,R*2.15);
+    halo.addColorStop(0,'rgba(178,107,255,.28)');
+    halo.addColorStop(.55,'rgba(178,107,255,.10)');
+    halo.addColorStop(1,'rgba(178,107,255,0)');
+    ctx.fillStyle=halo;ctx.beginPath();ctx.arc(0,-R*.3,R*2.15,0,TAU);ctx.fill();
+    ctx.scale(sx,sy);
+    ctx.lineJoin='round';ctx.lineCap='round';
+
+    // 触须：先画，压在伞盖后面
+    ctx.save();
+    ctx.strokeStyle='rgba(196,130,255,.78)';ctx.lineWidth=1.25;
+    ctx.shadowColor=JELLY_OUT;ctx.shadowBlur=8;
+    for(var k=-2;k<=2;k++){
+      var bx=k*R*.29;
+      ctx.beginPath();
+      ctx.moveTo(bx,R*.02);
+      ctx.bezierCurveTo(bx+Math.sin(t*1.5+j.seed+k)*R*.26,R*.55,
+                        bx-Math.sin(t*1.2+j.seed+k*1.7)*R*.30,R*1.06,
+                        bx+Math.sin(t*.9+j.seed+k)*R*.17,R*1.52);
+      ctx.stroke();
+    }
+    ctx.restore();
+
+    // 伞盖：紫色外圈，下缘带波浪
+    ctx.beginPath();
+    ctx.moveTo(-R,0);
+    ctx.bezierCurveTo(-R,-R*1.28,-R*.52,-R*1.46,0,-R*1.46);
+    ctx.bezierCurveTo(R*.52,-R*1.46,R,-R*1.28,R,0);
+    ctx.quadraticCurveTo(R*.74,R*.20,R*.49,0);
+    ctx.quadraticCurveTo(R*.25,R*.20,0,0);
+    ctx.quadraticCurveTo(-R*.25,R*.20,-R*.49,0);
+    ctx.quadraticCurveTo(-R*.74,R*.20,-R,0);
+    ctx.closePath();
+    ctx.fillStyle='rgba(150,80,240,.20)';ctx.fill();
+    ctx.shadowColor=JELLY_OUT;ctx.shadowBlur=14;
+    ctx.strokeStyle=JELLY_OUT;ctx.lineWidth=2;ctx.stroke();
+
+    // 粉色内芯（脑子）
+    ctx.beginPath();
+    ctx.ellipse(0,-R*.62,R*.43,R*.39,0,0,TAU);
+    ctx.shadowColor=JELLY_IN;ctx.shadowBlur=13;
+    ctx.fillStyle='rgba(255,110,190,.55)';ctx.fill();
+    ctx.strokeStyle=JELLY_IN;ctx.lineWidth=1.7;ctx.stroke();
+    // 内芯上的一点高光
+    ctx.fillStyle='rgba(255,228,246,.9)';
+    ctx.beginPath();ctx.arc(-R*.14,-R*.77,R*.09,0,TAU);ctx.fill();
+    ctx.restore();
+  }
+}
+// ===== 小螃蟹：只贴着沙面左右走，会爬过去吃落在沙上的鱼食 =====
+function sandLineAt(x){return SAND_Y+Math.sin(x*.015)*2.4+Math.sin(x*.006)*3.2;}
+function newCrab(x){
+  return {x:x!=null?x:rnd(W*.18,W*.82),dir:Math.random()<.5?-1:1,
+          speed:rnd(.13,.22),size:rnd(.85,1.15),phase:rnd(0,TAU),seed:rnd(0,10),
+          walk:true,timer:rnd(60,240),chew:0,y:SAND_Y};
+}
+function addCrab(){
+  var x=rnd(W*.16,W*.84);
+  for(var i=0;i<14;i++){                 // 尽量不和其他螃蟹、珊瑚挤在一起
+    var tx=rnd(W*.16,W*.84),ok=true;
+    for(var k=0;k<crabs.length;k++)if(Math.abs(tx-crabs[k].x)<W*.10)ok=false;
+    for(var m=0;m<corals.length;m++)if(Math.abs(tx-corals[m].x)<18)ok=false;
+    if(ok){x=tx;break;}
+  }
+  crabs.push(newCrab(x));
+}
+function setCrabCount(n){
+  n=clamp(Math.round(n||0),0,8);
+  while(crabs.length<n)addCrab();
+  while(crabs.length>n)crabs.pop();
+}
+function crabS(c){return clamp(W*.031,8.5,11.5)*c.size*(window.__crabZoom||1);}
+function updateCrabs(dt){
+  for(var i=0;i<crabs.length;i++){
+    var c=crabs[i],S=crabS(c),reach=S*1.9;
+    c.chew=Math.max(0,c.chew-dt);
+    c.phase+=dt*(c.walk?.16:.06);
+
+    // 只认「已经落到沙面上」的鱼食，水里飘着的它够不着
+    var tgt=null,bd=1e9;
+    for(var k=0;k<foods.length;k++){
+      var f=foods[k];
+      if(!f.rest)continue;
+      var d=Math.abs(f.x-c.x);
+      if(d<bd){bd=d;tgt=f;}
+    }
+
+    if(tgt&&bd<W*.55){
+      c.walk=true;
+      c.dir=tgt.x<c.x?-1:1;
+      var step=c.speed*(bd>reach*1.6?1.7:.5);   // 快到了就慢下来对准
+      c.x+=c.dir*step*dt;
+      if(bd<reach*1.05){tgt.dead=true;c.chew=20;}
+    }else{
+      c.timer-=dt;
+      if(c.timer<=0){
+        if(c.walk){c.walk=false;c.timer=rnd(40,150);}
+        else{c.walk=true;c.dir=Math.random()<.5?-1:1;c.timer=rnd(80,260);}
+      }
+      if(c.walk)c.x+=c.dir*c.speed*dt;
+    }
+
+    // 走到缸边掉头；y 永远由沙面决定，没有竖直速度，所以不会飘起来
+    var m=S*1.32;
+    if(c.x<m){c.x=m;c.dir=1;}
+    if(c.x>W-m){c.x=W-m;c.dir=-1;}
+    c.x=clamp(c.x,m,W-m);
+    c.y=sandLineAt(c.x)-S*.64;   // 壳被腿撑起来一点，沙面正好在脚尖
+  }
+}
+function drawCrabs(){
+  for(var i=0;i<crabs.length;i++){
+    var c=crabs[i],S=crabS(c);
+    var chew=c.chew>0?Math.sin(c.chew*.9)*.5+.5:0;    // 0~1，吃东西时钳口张合
+    var lw=Math.max(1.15,S*.098);
+    var jt=Math.sin(c.seed*7.13);                      // 每只略微不一样，别像复制粘贴
+    ctx.save();
+    ctx.translate(c.x,c.y);
+    ctx.scale(c.dir,1);
+    ctx.lineJoin='round';ctx.lineCap='round';
+    ctx.strokeStyle=CRAB;
+
+    // 0) 沙上一小团影子
+    ctx.save();
+    ctx.globalAlpha=.08;ctx.fillStyle=CRAB_DARK;
+    ctx.beginPath();ctx.ellipse(0,S*.64,S*1.24,S*.10,0,0,TAU);ctx.fill();
+    ctx.restore();
+
+    // 1) 腿：左右各三条，从壳的侧下沿伸出去；走路时三条腿依次抬起、蹬地
+    ctx.lineWidth=lw*.92;
+    var legA=[[.80,-.02,1.02,.06,1.16,.56],
+              [.86, .09,1.20,.18,1.40,.62],
+              [.86, .19,1.38,.30,1.60,.66]];
+    var amp=c.walk?1:.35;                              // 停下时腿也轻轻动，别像标本
+    for(var sd=-1;sd<=1;sd+=2){
+      for(var l=0;l<3;l++){
+        var a=legA[l];
+        var ph=c.phase*1.4+l*2.05+(sd>0?Math.PI:0);    // 两侧错开半拍，三条腿依次抬
+        var lift=Math.sin(ph);
+        lift=lift>0?lift*lift*amp:0;                   // 只在半个周期里离地，落得稳
+        var swing=Math.cos(ph)*S*.09*amp;              // 抬脚时前后一蹬
+        ctx.beginPath();
+        ctx.moveTo(sd*S*a[0],S*a[1]);
+        ctx.quadraticCurveTo(sd*S*a[2]+swing*.55,S*a[3]-lift*S*.12,
+                             sd*S*a[4]+swing+sd*jt*S*.015,S*a[5]-lift*S*.26);
+        ctx.stroke();
+      }
+    }
+
+    // 2) 手臂 + 卷起来的小钳：先画，壳压住根部
+    for(var s=-1;s<=1;s+=2){
+      ctx.lineWidth=lw;
+      ctx.beginPath();
+      ctx.moveTo(s*S*.56,-S*.40);
+      ctx.bezierCurveTo(s*S*(.68+jt*.03*s),-S*.74,s*S*.78,-S*.88,s*S*.82,-S*.98);
+      ctx.stroke();
+      ctx.save();
+      ctx.translate(s*S*(.88+jt*.02),-S*1.10);
+      ctx.scale(s,1);
+      ctx.rotate(-.14+jt*.08);
+      var open=.16+chew*.13;
+      ctx.beginPath();
+      ctx.arc(0,0,S*.22,Math.PI*(1.04+open),Math.PI*(2.96-open));
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // 3) 眼柄：两根细杆
+    ctx.lineWidth=lw*.85;
+    for(var e=-1;e<=1;e+=2){
+      ctx.beginPath();
+      ctx.moveTo(e*S*.20,-S*.44);
+      ctx.quadraticCurveTo(e*S*.25,-S*.64,e*S*.30,-S*.78+jt*S*.03*e);
+      ctx.stroke();
+    }
+
+    // 4) 身子：宽宽扁扁的壳，比高要宽得多
+    ctx.beginPath();
+    ctx.moveTo(-S*.98,S*.20);
+    ctx.bezierCurveTo(-S*.97,-S*.18,-S*.52,-S*.46,0,-S*.46);
+    ctx.bezierCurveTo(S*.52,-S*.46,S*.97,-S*.18,S*.98,S*.20);
+    ctx.quadraticCurveTo(0,S*.30+jt*S*.015,-S*.98,S*.20);
+    ctx.closePath();
+    ctx.fillStyle='rgba(214,110,86,.10)';ctx.fill();
+    ctx.lineWidth=lw;ctx.stroke();
+
+    // 5) 眼珠：两颗小豆子
+    ctx.fillStyle=CRAB;
+    for(var q=-1;q<=1;q+=2){
+      ctx.save();
+      ctx.translate(q*S*.305,-S*.815+jt*S*.03*q);
+      ctx.rotate(q*.12);
+      ctx.beginPath();
+      ctx.ellipse(0,0,S*.070,S*.105,0,0,TAU);
+      ctx.fill();
+      ctx.restore();
+    }
+
+    ctx.restore();
+  }
+}
+// ===== 天气：晴朗 / 雨 / 雪 / 雾 =====
+function drawWeather(){
+  if(weather==='fog'){
+    ctx.save();
+    ctx.fillStyle='rgba(210,230,250,.055)';ctx.fillRect(0,WATER_Y,W,SAND_Y-WATER_Y);
+    ctx.fillStyle='rgba(210,230,250,.05)';
+    for(var i=0;i<3;i++){
+      var y=WATER_Y+(SAND_Y-WATER_Y)*(i+1)/4+Math.sin(tick*.004+i)*6;
+      ctx.fillRect(0,y,W,H*.11);
+    }
+    ctx.restore();
+  }else if(weather==='rain'){
+    ctx.save();ctx.strokeStyle='rgba(190,220,255,.34)';ctx.lineWidth=1.2;
+    ctx.beginPath();
+    for(var j=0;j<weatherParts.length;j++){
+      var p=weatherParts[j];
+      ctx.moveTo(p.x,p.y);ctx.lineTo(p.x-4,p.y+p.len);
+    }
+    ctx.stroke();ctx.restore();
+  }else if(weather==='snow'){
+    ctx.save();ctx.fillStyle='rgba(235,245,255,.82)';
+    for(var q=0;q<weatherParts.length;q++){
+      var s=weatherParts[q];
+      ctx.beginPath();ctx.arc(s.x+Math.sin(tick*.01+s.seed)*6,s.y,s.r,0,TAU);ctx.fill();
+    }
+    ctx.restore();
+  }
+}
+function render(){
+  drawBackground();
+  drawAmbient();
+  drawWaterLine();drawSand();
+  drawWeeds(tick*.016);drawCorals();drawBubbles();
+  drawCrabs();
+  drawRays(tick*.016);
+  drawJellies(tick*.016);
+  drawPinkSchool();drawBlueSchool();
+  drawPair();
+  for(var j=0;j<foods.length;j++)dot('#ffe149',2,6,foods[j].x,foods[j].y);
+  drawWeather();
+}
+function loop(now){
+  if(last===null)last=now;
+  var dt=clamp((now-last)/16.67,0,3);last=now;
+  if(!paused){
+    tick+=dt;
+    for(var i=0;i<bubbles.length;i++){
+      var b=bubbles[i];b.y-=b.v*dt;
+      if(b.y<WATER_Y-5){b.y=SAND_Y-rnd(0,30);b.x=rnd(30,W-30);}
+    }
+    for(var j=0;j<foods.length;j++){
+      var f=foods[j];
+      // 落到沙面上就停住，等螃蟹来夹；泡一会儿没被吃再消失
+      if(f.rest!=null){f.rest+=dt;if(f.rest>360)f.dead=true;continue;}
+      f.y+=f.vy*dt;f.vy=Math.min(f.vy+.004*dt,.75);
+      var sy0=sandLineAt(f.x)-1;
+      if(f.y>=sy0){f.y=sy0;f.vy=0;f.rest=0;}
+    }
+    foods=foods.filter(function(f){return !f.dead;});
+    updateSchool(pinkSchool,dt);updateSchool(blueSchool,dt);
+    updateRays(dt);
+    updateJellies(dt);
+    updateCrabs(dt);
+    updatePairFish(dt);
+    for(var k=0;k<weatherParts.length;k++){
+      var p=weatherParts[k];p.y+=p.v*dt;
+      if(p.y>SAND_Y){p.y=WATER_Y-rnd(0,20);p.x=rnd(0,W);}
+    }
+  }
+  render();requestAnimationFrame(loop);
+}
+
+canvas.addEventListener('pointerdown',function(e){
+  var r=canvas.getBoundingClientRect();
+  var x=(e.clientX-r.left)/r.width*W,y=(e.clientY-r.top)/r.height*H;
+  for(var i=0;i<12;i++)foods.push({x:clamp(x+rnd(-22,22),8,W-8),y:clamp(y+rnd(-10,10),WATER_Y+8,SAND_Y-8),vy:rnd(-.12,.12)});
+});
+// ===== 外观设置：皮肤 / 外框透明度 / 标题 / 全屏（只动外框，缸里的东西一点不动）=====
+var LOOK_KEY='fish.look.v1';
+var skin='navy',frameA=.88,tankTitle='霓虹鱼缸';
+function loadLook(){
+  try{
+    var d=JSON.parse(localStorage.getItem(LOOK_KEY)||'null');
+    if(d){
+      if(['navy','gold','mono'].indexOf(d.skin)>=0)skin=d.skin;
+      if(typeof d.frameA==='number')frameA=clamp(d.frameA,.25,1);
+      if(typeof d.bgA==='number')bgA=clamp(d.bgA,0,1);
+      if(typeof d.title==='string'&&d.title.replace(/\s/g,''))tankTitle=d.title.slice(0,12);
+    }
+  }catch(e){}
+}
+function saveLook(){
+  try{localStorage.setItem(LOOK_KEY,JSON.stringify({skin:skin,frameA:frameA,title:tankTitle,bgA:bgA}));}catch(e){}
+}
+function applyLook(){
+  document.body.setAttribute('data-skin',skin);
+  document.body.style.setProperty('--frame-a',frameA);
+  document.getElementById('brand').textContent=tankTitle;
+  document.getElementById('selSkin').value=skin;
+  document.getElementById('rngAlpha').value=Math.round(frameA*100);
+  document.getElementById('lblAlpha').textContent=Math.round(frameA*100)+'%';
+  document.getElementById('rngBg').value=Math.round(bgA*100);
+  document.getElementById('lblBg').textContent=Math.round(bgA*100)+'%';
+  document.getElementById('inpTitle').value=tankTitle;
+  document.title=tankTitle;
+}
+function setTitle(v){
+  v=String(v||'').replace(/[\r\n]/g,'').trim().slice(0,12);
+  tankTitle=v||'鱼缸';
+  document.getElementById('brand').textContent=tankTitle;
+  document.title=tankTitle;
+}
+document.getElementById('selSkin').onchange=function(e){skin=e.target.value;applyLook();saveLook();};
+document.getElementById('rngAlpha').oninput=function(e){frameA=clamp(e.target.value/100,.25,1);applyLook();};
+document.getElementById('rngAlpha').onchange=saveLook;
+document.getElementById('inpTitle').oninput=function(e){setTitle(e.target.value);};
+document.getElementById('inpTitle').onblur=function(e){setTitle(e.target.value);applyLook();saveLook();};
+document.getElementById('brand').onclick=function(){       // 点标题直接跳去改名
+  openPanel('skin');
+  setTimeout(function(){document.getElementById('inpTitle').focus();},0);
+};
+
+// ===== 背景图：选图 / 清除 / 透明度 / 拖图进来 =====
+document.getElementById('btnBgPick').onclick=function(){
+  document.getElementById('fileBg').click();
+};
+document.getElementById('fileBg').onchange=function(e){
+  var f=e.target.files&&e.target.files[0];
+  if(f)setBgFromFile(f);
+  e.target.value='';                                  // 允许连着选同一张
+};
+document.getElementById('btnBgClear').onclick=function(){clearBg();};
+document.getElementById('rngBg').oninput=function(e){
+  bgA=clamp(e.target.value/100,0,1);
+  document.getElementById('lblBg').textContent=Math.round(bgA*100)+'%';
+};
+document.getElementById('rngBg').onchange=saveLook;
+// 把图片直接拖进鱼缸：顺手，而且能拦住 Electron 默认「把窗口导航成这张图」
+window.addEventListener('dragenter',function(e){e.preventDefault();});
+window.addEventListener('dragover',function(e){
+  e.preventDefault();
+  if(e.dataTransfer)e.dataTransfer.dropEffect='copy';
+});
+window.addEventListener('drop',function(e){
+  e.preventDefault();
+  var f=e.dataTransfer&&e.dataTransfer.files&&e.dataTransfer.files[0];
+  if(f)setBgFromFile(f);
+});
+// 全屏：桌面版交给窗口层（setFullScreen 能盖住任务栏），网页里退回标准接口
+function applyFullState(on){
+  document.getElementById('btnFull').classList.toggle('on',on);
+  document.getElementById('btnFull2').textContent=on?'退全屏':'全屏';
+}
+function toggleFull(){
+  if(window.desktopAPI&&window.desktopAPI.toggleFull){window.desktopAPI.toggleFull();return;}
+  try{
+    if(document.fullscreenElement)document.exitFullscreen();
+    else if(document.documentElement.requestFullscreen){var p=document.documentElement.requestFullscreen();if(p&&p.catch)p.catch(function(){});}
+  }catch(e){}
+}
+document.getElementById('btnFull').onclick=toggleFull;
+document.getElementById('btnFull2').onclick=toggleFull;
+document.addEventListener('fullscreenchange',function(){
+  applyFullState(!!document.fullscreenElement);
+});
+if(window.desktopAPI&&window.desktopAPI.onFull)window.desktopAPI.onFull(applyFullState);
+
+var panel=document.getElementById('panel');
+var curPanel=null;
+function openPanel(which){
+  if(panel.classList.contains('open')&&curPanel===which){closePanel();return;}
+  curPanel=which;
+  panel.classList.add('open');
+  document.getElementById('secAdd').classList.toggle('focus',which==='add');
+  document.getElementById('secLight').classList.toggle('focus',which==='light');
+  document.getElementById('secWeather').classList.toggle('focus',which==='light');
+  document.getElementById('secSkin').classList.toggle('focus',which==='skin');
+  document.getElementById('secBg').classList.toggle('focus',which==='skin');
+  document.getElementById('btnAddPanel').classList.toggle('on',which==='add');
+  document.getElementById('btnLightPanel').classList.toggle('on',which==='light');
+}
+function closePanel(){
+  curPanel=null;
+  panel.classList.remove('open');
+  document.getElementById('btnAddPanel').classList.remove('on');
+  document.getElementById('btnLightPanel').classList.remove('on');
+}
+document.getElementById('btnAddPanel').onclick=function(){openPanel('add');};
+document.getElementById('btnLightPanel').onclick=function(){openPanel('light');};
+document.addEventListener('keydown',function(e){if(e.key==='Escape')closePanel();});
+document.getElementById('btnAdd').onclick=function(){addCreature(document.getElementById('selAdd').value);};
+document.getElementById('btnRemove').onclick=function(){removeCreature(document.getElementById('selAdd').value);};
+document.getElementById('btnClear').onclick=function(){clearCreatures();};
+document.getElementById('btnPause').onclick=function(e){paused=!paused;e.target.textContent=paused?'继续':'暂停';};
+document.getElementById('btnReset').onclick=function(){resetAll();save();};
+document.getElementById('btnLight').onclick=function(e){
+  light.on=!light.on;e.target.textContent=light.on?'开 · 氛围灯':'关 · 氛围灯';save();
+};
+document.getElementById('selLightColor').onchange=function(e){light.color=e.target.value;save();};
+document.getElementById('selWeather').onchange=function(e){weather=e.target.value;initWeather();save();};
+var pinned=true;
+document.getElementById('btnPin').onclick=function(e){
+  pinned=!pinned;e.target.textContent=pinned?'置顶':'未置顶';
+  if(window.desktopAPI)window.desktopAPI.pin(pinned);
+};
+document.getElementById('btnClose').onclick=function(){
+  if(window.desktopAPI)window.desktopAPI.close();else window.close();
+};
+
+if(!window.desktopAPI)document.body.classList.add('preview');
+loadLook();applyLook();
+loadBg();
+fitCanvas();
+resetAll();
+if(!load())resetAll();
+window.addEventListener('resize',function(){fitCanvas();});
+requestAnimationFrame(loop);
+window.__aqDebug={pair:function(){return pairs;},jelly:function(){return jellies;},
+  crab:function(){return crabs;},foods:function(){return foods;},
+  bg:function(url){applyBgUrl(url);},bgA:function(v){bgA=v;},
+  bgFile:function(f){setBgFromFile(f);},
+  bgSize:function(){try{return (localStorage.getItem(BG_KEY)||'').length;}catch(e){return -1;}},
+  bgBuild:function(){buildBg();return bgOn?bgCanvas.width+'x'+bgCanvas.height:'none';},
+  counts:function(){return {pink:pinkSchool.members.length,blue:blueSchool.members.length,
+    bubble:bubbles.length,weed:weeds.length,coral:corals.length,ray:rays.length,
+    pair:pairs.length,jelly:jellies.length,crab:crabs.length};}};
+})();
+</script>
+</body>
+</html>

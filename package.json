@@ -1,0 +1,29 @@
+{
+  "name": "fish",
+  "productName": "FISH",
+  "version": "1.0.0",
+  "description": "一个透明悬浮在桌面上的小鱼缸，Electron + Canvas 2D 实现",
+  "main": "main.js",
+  "private": true,
+  "author": "FISH",
+  "scripts": {
+    "start": "electron .",
+    "dist": "node scripts/pack.js"
+  },
+  "devDependencies": {
+    "@electron/packager": "^20.3.1",
+    "electron": "^45.6.0"
+  },
+  "keywords": [
+    "electron",
+    "canvas",
+    "desktop",
+    "aquarium",
+    "fish"
+  ],
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/你的GitHub用户名/neon-fish-tank.git"
+  }
+}
